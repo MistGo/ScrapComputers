@@ -877,6 +877,11 @@ sm.physics.filter = {}
 ---@type table
 sm.physics.types = {}
 
+---*Server only*  
+---Returns the gravitational acceleration affecting [Shape, shapes] and [Body, bodies].  
+---@return number # The gravitational value.
+function sm.physics.getGravity() end
+
 ---Used for logging information from scripts to the game log.  
 sm.log = {}
 
@@ -1364,9 +1369,32 @@ sm.shape.destructionType = {}
 ---@type table
 sm.shape.material = {}
 
----Table of shape type IDs. Populated at runtime.  
+---Inventory item categories (the colored dots / tabs) and their colors.  
+---@class ShapeTypeInfo
+---@field name string The display name of the category.
+---@field color Color The category color used by sm.shape.getShapeTypeColor.
+
+---@class ShapeTypes
+---@field unknown ShapeTypeInfo Unknown item type (gray, 0x5A5A5AFF)
+---@field tool ShapeTypeInfo Tools (yellow, 0xFFD504FF)
+---@field block ShapeTypeInfo Blocks (blue, 0x3381C0FF)
+---@field interactive ShapeTypeInfo Interactive (orange, 0xCA5D1FFF)
+---@field part ShapeTypeInfo Parts (green, 0x6BA23BFF)
+---@field consumable ShapeTypeInfo Consumable (magenta, 0xA020F0FF)
+
+---@type ShapeTypes
+sm.shape.types = {}
+
+---Interactable constants and type names.  
+sm.interactable = {}
+
+---Interactable type names, as returned by Interactable:getType().  
+---@type string[]
+sm.interactable.types = {}
+
+---Interactable connection type flags.  
 ---@type table
-sm.shape.shapeTypes = {}
+sm.interactable.connectionType = {}
 
 ---Return whether the shape uuid belongs to a harvest shape  
 ---@param uuid Uuid # The shape uuid.
@@ -1443,9 +1471,31 @@ function sm.projectile.solveBallisticArc(firePos, targetPos, velocity, gravity) 
 ---Functions related to tools.  
 sm.tool = {}
 
+---The interact state describes what kind of interaction is made. This is used to check whether a mouse button or key was just made pressed, held, etc.  
+---The states are:  
+--- - <strong>null</strong> &ndash; No keypress was made.
+--- - <strong>start</strong> &ndash; The key was just pressed.
+--- - <strong>hold</strong> &ndash; The key is held down.
+--- - <strong>stop</strong> &ndash; The key was just released.
+---null	0  
+---start	1  
+---hold	2  
+---stop	3  
+---@type table
+sm.tool.interactState = {}
+
 ---Find index of column of shades that best matches given color.  
 ---@return integer # Palette column index.
 function sm.tool.findPaintToolPaletteColumnIndex() end
+
+---Returns the maximum number of lift levels.  
+---@return integer								The maximum lift level count.
+function sm.tool.getLiftMaxLevel() end
+
+---Return whether the tool uuid exists  
+---@param uuid Uuid # The shape uuid.
+---@return boolean # exists.
+function sm.tool.uuidExists(uuid) end
 
 ---Functions related to GUI.  
 sm.gui = {}

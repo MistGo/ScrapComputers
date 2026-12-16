@@ -482,7 +482,14 @@ function sm.scrapcomputers.environmentManager.createEnv(self, luaVM)
             shape = {
                 destructionType = sm.scrapcomputers.table.clone(sm.shape.destructionType),
                 material = sm.scrapcomputers.table.clone(sm.shape.material),
-                shapeTypes = {},
+                types = {
+                    unknown = { name = "Unknown", color = sm.color.new(0x5A5A5AFF) },
+                    tool = { name = "Tools", color = sm.color.new(0xFFD504FF) },
+                    block = { name = "Blocks", color = sm.color.new(0x3381C0FF) },
+                    interactive = { name = "Interactive", color = sm.color.new(0xCA5D1FFF) },
+                    part = { name = "Parts", color = sm.color.new(0x6BA23BFF) },
+                    consumable = { name = "Consumable", color = sm.color.new(0xA020F0FF) }
+                },
 
                 uuidExists = sm.shape.uuidExists,
                 getIsHarvest = sm.shape.getIsHarvest,
@@ -492,6 +499,10 @@ function sm.scrapcomputers.environmentManager.createEnv(self, luaVM)
                 getShapeTitle = sm.shape.getShapeTitle,
                 getShapeTypeColor = sm.shape.getShapeTypeColor,
                 getShapeUpperCaseTitle = sm.shape.getShapeUpperCaseTitle
+            },
+            interactable = {
+                connectionType = sm.scrapcomputers.table.clone(sm.interactable.connectionType),
+                types = sm.scrapcomputers.table.clone(sm.interactable.types)
             },
             construction = {
                 constants = sm.scrapcomputers.table.clone(sm.construction.constants),
