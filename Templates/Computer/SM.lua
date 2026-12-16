@@ -509,6 +509,11 @@ sm.types = {
 ---@type string
 sm.version = {}
 
+---Returns whether an object exists in the game. This is useful for checking whether a reference to an object is valid.  
+---@param object any # The object instance.
+---@return boolean # Whether the object exists.
+function sm.exists(object) end
+
 ---Parses and writes json files from and to lua values.  
 sm.json = {}
 
@@ -834,6 +839,44 @@ function sm.util.smoothstep(edge0, edge1, x) end
 ---@return integer # The number of UTF-8 characters.
 function sm.util.utf8StringLength(string) end
 
+---Calculates a horizontal circle that contains a table of points using Ritter's algorithm. It is close to, but not always exactly, the smallest such circle.  
+---The circle is fitted to the horizontal positions only. Average height of the points returned in the z coordinate.  
+---@param points table # The table of points. { [Vec3], ... }.
+---@return Vec3,number # The center of the circle, at the average height of the points, and its radius.
+function sm.util.boundingCircle(points) end
+
+---Contains functions and constants regarding the physics engine.  
+sm.physics = {}
+
+---Collision filter types  
+---dynamicBody  
+---staticBody  
+---character  
+---areaTrigger  
+---joints  
+---terrainSurface  
+---terrainAsset  
+---harvestable  
+---static  
+---default  
+---all  
+---allTerrain  
+---@type table
+sm.physics.filter = {}
+
+---Physics types are used to define an object's characteristics in the physics world. Upon a raycast or collision detection, these types are used to find out what object was intersected.  
+---"invalid"	No object.  
+---"terrainSurface"	The ground.  
+---"terrainAsset"	Trees and boulders.  
+---"lift"	A [Lift].  
+---"body"	A [Body].  
+---"character"	A [Character].  
+---"joint"	A [Joint].  
+---"harvestable"	A [Harvestable].  
+---"vision"	A collision area used by sensors.  
+---@type table
+sm.physics.types = {}
+
 ---Used for logging information from scripts to the game log.  
 sm.log = {}
 
@@ -948,6 +991,14 @@ sm.quat = {}
 ---@param axis Vec3 The axis vector to rotate around.
 ---@return Quat # The quaternion for rotating angle radians around axis.
 function sm.quat.angleAxis(angle, axis) end
+
+---Create a new quaternion that rotates the local x, y and z axes onto the given axes.  
+---The axes must form an orthonormal, right-handed basis.  
+---@param x Vec3 # The axis local x is rotated onto.
+---@param y Vec3 # The axis local y is rotated onto.
+---@param z Vec3 # The axis local z is rotated onto.
+---@return Quat # The quaternion.
+function sm.quat.fromAxes(x, y, z) end
 
 ---Create a new quaternion from an euler angle vector.  
 ---@param euler Vec3 The euler angle vector.
@@ -1167,6 +1218,11 @@ function sm.item.getFeatureData(uuid) end
 ---@return integer # The friction.
 function sm.item.getFrictionRating(uuid) end
 
+---Returns a table of all [Interactable, interactable] [Uuid, uuids] of a interactable type  
+---@param interactableType string # The interactable type name
+---@return table # table of interactable [Uuid, uuids] {[Uuid], ..}
+function sm.item.getInteractablesUuidsOfType(interactableType) end
+
 ---Returns the material of a shape uuid.  
 ---@param uuid Uuid # The uuid of the shape.
 ---@return string # The shape's material.
@@ -1254,8 +1310,157 @@ function sm.item.isTool(uuid) end
 ---@return boolean # True if shape is a multi shape.
 function sm.item.isMultiShape(uuid) end
 
+---Returns a table of all plantable [Uuid, uuids].  
+---@return table # table of all plantable [Uuid, uuids] {[Uuid], ..}.
+function sm.item.getPlantableUuids() end
+
+---Returns shape metadata functions.  
+sm.shape = {}
+
+---Shape destruction types. Using these will handle the destruction as if it was caused by the specified type.  
+---None  
+---Melee  
+---Projectile  
+---Explosion  
+---@type table
+sm.shape.destructionType = {}
+
+---Shape physics materials  
+---None  
+---Default  
+---Grass  
+---Dirt  
+---Sand  
+---Gravel  
+---Rock  
+---Wood  
+---Plastic  
+---Metal  
+---Glass  
+---Fence  
+---Fabric  
+---Cardboard  
+---Foliage  
+---Tape  
+---Water  
+---WaterSubmerged  
+---RagdollHuman  
+---Mechanical  
+---Fruit  
+---RagdollAnimal  
+---Electronics  
+---Sticky  
+---Ice  
+---Bubblewrap  
+---Scrapmetal  
+---Rewardlocker  
+---Chili   
+---VoxelBlueRock  
+---VoxelPurpleRock  
+---VoxelRedRock  
+---VoxelBlueMineral  
+---VoxelPurpleMineral  
+---VoxelRedMineral  
+---@type table
+sm.shape.material = {}
+
+---Table of shape type IDs. Populated at runtime.  
+---@type table
+sm.shape.shapeTypes = {}
+
+---Return whether the shape uuid belongs to a harvest shape  
+---@param uuid Uuid # The shape uuid.
+---@return boolean # True if the shape is harvestable.
+function sm.shape.getIsHarvest(uuid) end
+
+---Return whether the shape uuid belongs to a stackable shape  
+---@param uuid Uuid # The shape uuid.
+---@return boolean # True if the shape is stackable.
+function sm.shape.getIsStackable(uuid) end
+
+---Returns the block/part description for the given uuid.  
+---@param uuid Uuid # The uuid.
+---@return string # The shape description.
+function sm.shape.getShapeDescription(uuid) end
+
+---Returns the block/part name for the given uuid.  
+---@param uuid Uuid # The uuid.
+---@return string # The shape title.
+function sm.shape.getShapeTitle(uuid) end
+
+---Returns the color of the uuid's shape type  
+---@param uuid Uuid # The uuid of the shape.
+---@return Color # The color of the shape type.
+function sm.shape.getShapeTypeColor(uuid) end
+
+---Returns the block/part name for the given uuid in uppercase as given in the inventory description translations. Defaults to the shape title if an upper case version does not exist.  
+---@param uuid Uuid # The uuid.
+---@return string # The shape title in upper case.
+function sm.shape.getShapeUpperCaseTitle(uuid) end
+
+---Return whether the shape uuid exists  
+---@param uuid Uuid # The shape uuid.
+---@return boolean # exists.
+function sm.shape.uuidExists(uuid) end
+
+---Constants used by the construction system.  
+--- - <strong>subdivideRatio</strong> &ndash; The physical size of one block.
+--- - <strong>subdivideRatio_2</strong> &ndash; The physical size of one block divided by two.
+--- - <strong>subdivisions</strong> &ndash; One divided by subdivideRatio.
+--- - <strong>shapeSpacing</strong> &ndash; Bias value.
+---@type table
+sm.construction = {}
+sm.construction.constants = {}
+
+---Functions related to projectiles.  
+sm.projectile = {}
+
+---@deprecated Name is deprecated, use uuid instead
+---Returns the mass of a projectile.  
+---@param name string # The projectile's name.
+---@return number # The mass.
+function sm.projectile.getProjectileMass(name) end
+
+---Returns the mass of a projectile.  
+---@param uuid Uuid # The projectile's uuid.
+---@return number # The mass.
+function sm.projectile.getProjectileMass(uuid) end
+
+---Returns the radius of a projectile.  
+---@param uuid Uuid # The projectile's uuid.
+---@return number # The radius.
+function sm.projectile.getProjectileRadius(uuid) end
+
+---Calculate the ballistic arc of a projectile. There are two potential solutions to the problem.   
+---One with a low fire angle and one with a high fire angle. Solutions can be nil if no solution is found.  
+---@param firePos Vec3 # The position the projectile is fired from.
+---@param targetPos Vec3 # The position the projectile should hit.
+---@param velocity number # The fire velocity of the projectile.
+---@param gravity number # The gravity ( positive down ).
+---@return Vec3, Vec3 # The low angle solution; The high angle solution.
+function sm.projectile.solveBallisticArc(firePos, targetPos, velocity, gravity) end
+
+---Functions related to tools.  
+sm.tool = {}
+
+---Find index of column of shades that best matches given color.  
+---@return integer # Palette column index.
+function sm.tool.findPaintToolPaletteColumnIndex() end
+
+---Functions related to GUI.  
+sm.gui = {}
+
+---Gets the item resource, group and name for an item icon from a uuid  
+---@param uuid Uuid # The uuid.
+---@return table	The item resource, group, name, trackingType and shapeType.
+function sm.gui.getItemIconFromUuid(uuid) end
+
 ---Used to check the state of the game.  
 sm.game = {}
+
+---Returns the content UUIDs of the Blocks and Parts, Terrain Assets and Custom Game mods active in the current game.  
+---@return table # An array of [Uuid] values, empty if no mods are active.
+function sm.game.getActiveModUuids() end
 
 ---Return the current game tick.  
 ---@return integer # The tick.
@@ -1284,6 +1489,11 @@ function sm.game.getEnableRestrictions() end
 ---Returns true if upgrading is enabled and false if upgrading is disabled.  
 ---@return boolean # The enable state.
 function sm.game.getEnableUpgrade() end
+
+---*Server only*  
+---Return the last game tick of the previous session, as loaded from the save. The current session started on the tick after it.  
+---@return integer # The tick.
+function sm.game.getLastSessionTick() end
 
 ---Return limited inventory state. If true the items are limited, if false the items are unlimited.  
 ---@return boolean # Is limited.

@@ -42,6 +42,8 @@
 ---@alias PixelTable PixelTableField[] Pixel tables contain pixel information used to draw on the display.
 ---@alias MultiColorType Color|string|integer|nil A Color, a 6-digit hex string without "#" (e.g. "ff0000"), a 0xRRGGBB integer, or nil (black).
 ---@alias MultiColorTypeNonNil Color|string|integer A Color, a 6-digit hex string without "#" (e.g. "ff0000") or a 0xRRGGBB integer.
+---@alias ColorInput Color|string|integer A Color, a color string or a color number. Strings can be "RRGGBB" or "RRGGBBAA" (with or without "#") or a jsonGui color string "r g b a" / "r g b". Numbers can be 0xRRGGBB (opaque) or 0xRRGGBBAA. For RGBA colors whose red byte is 00, use a string because Lua drops leading zeros from numbers.
+---@alias ColorInputNonNil Color|string|integer A non-nil ColorInput (see ColorInput).
 
 -- GPS --
 
@@ -90,7 +92,7 @@
 ---@field wsPower number The W/S input. 1 = forwards, 0 = none, -1 = backwards.
 ---@field adPower number The A/D input. 1 = left, 0 = none, -1 = right.
 ---@field sprint boolean Whether the seated character is holding the sprint key.
----@field characterName string? The name of the seated player, or nil if the seat is empty.
+---@field characterName string? The name of the seated player, the character type UUID string for a non-player character (e.g. a bot), or nil if the seat is empty.
 
 ---@class CameraData Contains data about the camera of the player sitting in the seat. Empty until a player has sat in the seat; keeps the last values after the player leaves.
 ---@field position Vec3 The world position of the camera.
@@ -273,6 +275,11 @@ function sleep(...) end
 ---@param value any The value to convert to a string
 ---@return string str The converted string
 function tostring(value) end
+
+---Returns the type of an object as an enum integer (see `sm.types`).
+---@param object any The object instance
+---@return integer typeId The object type ID
+function enumType(object) end
 
 ---Compiles Lua code (or bytecode) into a function that runs with the given environment.
 ---Loading bytecode only works when unsafe env is enabled in the world's configuration; otherwise it errors with "Cannot execute bytecode in safe env!".
@@ -854,6 +861,12 @@ function sc.bitstream.new(data) end
 ---Additional helper functions for colors
 sc.color = {}
 
+---Converts a Color, color string or color number to a Color.
+---Supported strings: "RRGGBB", "RRGGBBAA" (with or without "#") and jsonGui color strings "r g b a" / "r g b". Supported numbers: 0xRRGGBB (opaque) and 0xRRGGBBAA. For RGBA colors whose red byte is 00, use a string because Lua drops leading zeros from numbers.
+---@param color ColorInput The color to convert
+---@return Color color The converted color
+function sc.color.toColor(color) end
+
 ---Generates a color where each channel is a random integer between `from` and `to` (0-255, scaled to 0-1 for `sm.color.new`). Errors if `from` or `to` is outside 0-255.
 ---@param from integer The starting range (0-255)
 ---@param to integer The ending range (0-255)
@@ -1363,7 +1376,7 @@ function VirtualDisplay.drawWithPoints(points, color) end
 ---@param x number The x-coordinate
 ---@param y number The y-coordinate
 ---@param text string|number The text
----@param color MultiColorType The color (nil = black)
+---@param color Color|string|nil The color (nil = black)
 ---@param fontName string? The font name (defaults to the default font)
 ---@param maxWidth integer? The x-coordinate at which the text wraps (defaults to the virtual display's width)
 ---@param wordWrappingEnabled boolean? Whether the text should wrap (default true)
@@ -1374,7 +1387,7 @@ function VirtualDisplay.drawText(x, y, text, color, fontName, maxWidth, wordWrap
 ---@param y number The y-coordinate
 ---@param text string The text
 ---@param fontName string The ASCF font name
----@param color MultiColorTypeNonNil The color
+---@param color string|Color The color
 ---@param rotation number? The rotation in degrees (default 0)
 ---@param fontSize number The font size in pixels
 ---@param colorToggled boolean? Whether color codes are applied (default true)
@@ -1536,7 +1549,7 @@ function sc.ascfont.calcTextSize(fontName, text, fontSize, rotation, maxWidth, c
 ---@param text string The text to draw
 ---@param fontName string The font name to use
 ---@param color string|Color The color of the text
----@param rotation number The rotation of the text in degrees (passing nil currently errors)
+---@param rotation number? The rotation of the text in degrees. Defaults to 0.
 ---@param fontSize number The size of the font to use
 ---@param colorToggled boolean? If true, color codes in the text are used. Defaults to true
 function sc.ascfont.drawText(display, xOffset, yOffset, text, fontName, color, rotation, fontSize, colorToggled) end
@@ -1896,10 +1909,10 @@ function Display.drawFilledTriangle(x1, y1, x2, y2, x3, y3, color) end
 ---@param x number The x-coordinate
 ---@param y number The y-coordinate
 ---@param text any The text to draw (converted with tostring)
----@param color MultiColorType The color of the text (defaults to "EEEEEE")
+---@param color MultiColorType? The color of the text (defaults to "EEEEEE")
 ---@param fontName string? The name of the font (defaults to the default font). Errors if the font doesn't exist.
 ---@param maxWidth integer? The x-coordinate at which the text wraps (defaults to the display's width)
----@param wordWrappingEnabled boolean? Whether the text should wrap
+---@param wordWrappingEnabled boolean? Whether the text should wrap (defaults to true)
 function Display.drawText(x, y, text, color, fontName, maxWidth, wordWrappingEnabled) end
 
 ---Draws a filled shape through the given points. The values in points are rounded in place.
@@ -1995,7 +2008,7 @@ function Display.calcTextSize(text, font, maxWidth, wordWrappingEnabled, dynamic
 ---@param text string The text to draw
 ---@param fontName string The name of the ASCF font (see sc.ascfont.getFontNames). Errors if the font doesn't exist.
 ---@param color string|Color The color of the text
----@param rotation number The rotation in degrees around the text's center. Passing nil errors; use 0 for no rotation.
+---@param rotation number? The rotation in degrees around the text's center. Defaults to 0.
 ---@param fontSize number The size of the font in pixels
 ---@param colorToggled boolean? Whether color codes like "#ff0000" in the text are applied ("##" draws a literal "#"). Defaults to true.
 function Display.drawASCFText(x, y, text, fontName, color, rotation, fontSize, colorToggled) end
@@ -2061,7 +2074,7 @@ function HologramObject.getRotation() end
 ---@return Vec3 scale The scale of the object
 function HologramObject.getScale() end
 
----Gets the color of the object. Colors are stored as hex strings, even when set with a Color.
+---Gets the color of the object. Colors are stored as hex strings, even when set with a Color, string or number.
 ---@return string color The color of the object as a hex string
 function HologramObject.getColor() end
 
@@ -2082,7 +2095,7 @@ function HologramObject.setRotation(value) end
 function HologramObject.setScale(value) end
 
 ---Sets the color of the object.
----@param value MultiColorTypeNonNil The new color
+---@param value ColorInputNonNil The new color
 function HologramObject.setColor(value) end
 
 ---Deletes this hologram object. You will no longer be able to use any of its functions, except `isDeleted`. Errors if the object is already deleted.
@@ -2099,7 +2112,7 @@ local Hologram = {}
 ---@param position Vec3 The position of the object
 ---@param rotation MultiRotationType The rotation of the object (a Vec3 is Euler angles in degrees)
 ---@param scale Vec3 The scale of the object
----@param color MultiColorTypeNonNil The color of the object
+---@param color ColorInputNonNil The color of the object
 ---@return integer id The ID of the object
 function Hologram.createCube(position, rotation, scale, color) end
 
@@ -2107,7 +2120,7 @@ function Hologram.createCube(position, rotation, scale, color) end
 ---@param position Vec3 The position of the object
 ---@param rotation MultiRotationType The rotation of the object (a Vec3 is Euler angles in degrees)
 ---@param scale Vec3 The scale of the object
----@param color MultiColorTypeNonNil The color of the object
+---@param color ColorInputNonNil The color of the object
 ---@return integer id The ID of the object
 function Hologram.createSphere(position, rotation, scale, color) end
 
@@ -2117,7 +2130,7 @@ function Hologram.createSphere(position, rotation, scale, color) end
 ---@param position Vec3 The position of the object
 ---@param rotation MultiRotationType The rotation of the object (a Vec3 is Euler angles in degrees)
 ---@param scale Vec3 The scale of the object
----@param color MultiColorTypeNonNil The color of the object
+---@param color ColorInputNonNil The color of the object
 ---@return integer id The ID of the object
 function Hologram.createCustomObject(uuid, position, rotation, scale, color) end
 
@@ -2171,14 +2184,14 @@ function Laser.isBeamEnabled() end
 ---@param bool boolean If true, the laser will ignore the current body
 function Laser.ignoreCurrentBody(bool) end
 
----@class Motor : Component Allows you to control velocities and lengths of bearings and pistons!
+---@class Motor : Component Allows you to control velocities and lengths of bearings and pistons! Stops all connected bearings, spring bearings and pistons while unpowered.
 local Motor = {}
 
 ---Sets the speed of the bearing(s). With a target angle set, this is the speed used to reach it.
 ---@param speed number The speed to set for the bearing(s), in degrees per second. Cannot be infinite.
 function Motor.setBearingSpeed(speed) end
 
----Sets the target angle of the bearing(s). Set it to nil to make the bearing(s) spin continuously at the bearing speed.
+---Sets the target angle of the bearing(s). Set it to nil to make the bearing(s) spin continuously at the bearing speed. The angle is normalized to the [-180, 180] range and the bearing rotates in the shortest direction to reach it.
 ---@param angle number? The angle to set for the bearing(s), in degrees, or nil. Cannot be infinite.
 function Motor.setBearingAngle(angle) end
 
@@ -2272,7 +2285,7 @@ function Speaker.longBeep() end
 ---5 = Retro bass, 6 = Retro drum, 7 = Retro FM blip, 8 = Retro voice, 9 = Retro wild blip.
 ---@param pitch number The pitch of the note.
 ---@param note integer The instrument, from 0 to 9.
----@param durationTicks integer The duration of the note in ticks. Must be greater than 0.
+---@param durationTicks integer? The duration of the note in ticks. Must be greater than 0. Defaults to 40.
 function Speaker.playNote(pitch, note, durationTicks) end
 
 ---Plays any audio effect supported by ScrapComputers (see sc.audio.getAudioNames).
@@ -2365,8 +2378,8 @@ local Light = {}
 ---@return Color color The current color
 function Light.getColor() end
 
----Sets the color of the light. Strings and numbers are converted with sm.color.new (e.g. "ff0000" or 0xff0000ff).
----@param color Color|string|number The new color
+---Sets the color of the light. Accepts a Color, a hex string ("RRGGBB" / "RRGGBBAA", with or without "#"), a jsonGui color string ("r g b a" / "r g b") or a number (0xRRGGBB or 0xRRGGBBAA).
+---@param color ColorInput The new color
 function Light.setColor(color) end
 
 ---@class GravityController : Component
