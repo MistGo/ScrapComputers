@@ -64,6 +64,7 @@ function SeatControllerClass:server_onCreate()
         },
         camera = {},
         seat = nil, ---@type Interactable
+        lastSeatedCharacter = nil,
         jointData = {},
         steeringAngles = {}
     }
@@ -72,34 +73,52 @@ function SeatControllerClass:server_onCreate()
 end
 
 function SeatControllerClass:server_onFixedUpdate()
+    local sv = self.sv
     local singleParent = self.interactable:getSingleParent()
 
     if singleParent and singleParent:hasSeat() then
-        self.sv.seat = singleParent
+        sv.seat = singleParent
 
         local seatedCharacter = singleParent:getSeatCharacter()
-        local name = seatedCharacter and seatedCharacter:getPlayer().name or nil
+        if sv.lastSeatedCharacter ~= seatedCharacter then
+            sv.lastSeatedCharacter = seatedCharacter
 
-        self.sv.data.wsPower = singleParent:getSteeringPower()
-        self.sv.data.adPower = singleParent:getSteeringAngle()
-        self.sv.data.sprint = singleParent:getSteeringSprint()
-        self.sv.data.characterName = name
+            local name = nil
+            if seatedCharacter then
+                local player = seatedCharacter:getPlayer()
+                if player then
+                    name = player.name
+                else
+                    name = tostring(seatedCharacter:getCharacterType())
+                end
+            end
+
+            sv.data.characterName = name
+        end
+
+        local data = sv.data
+        data.wsPower = singleParent:getSteeringPower()
+        data.adPower = singleParent:getSteeringAngle()
+        data.sprint = singleParent:getSteeringSprint()
 
         self:sv_updateJointsInfo()
-    else
-        self.sv.seat = nil
+    elseif sv.seat then
+        sv.seat = nil
+        sv.lastSeatedCharacter = nil
 
-        for index = #self.sv.jointData, 1, -1 do self.sv.jointData[index] = nil end
-        for index = #self.sv.steeringAngles, 1, -1 do self.sv.steeringAngles[index] = nil end
+        local jointData = sv.jointData
+        local steeringAngles = sv.steeringAngles
+        for index = #jointData, 1, -1 do jointData[index] = nil end
+        for index = #steeringAngles, 1, -1 do steeringAngles[index] = nil end
     end
 end
 
 function SeatControllerClass:sv_updateJointsInfo()
-    local joints = self.sv.seat:getJoints()
-    if not joints then return end
-
-    local jointData = self.sv.jointData
-    local steeringAngles = self.sv.steeringAngles
+    local sv = self.sv
+    local seat = sv.seat
+    local joints = seat:getJoints()
+    local jointData = sv.jointData
+    local steeringAngles = sv.steeringAngles
 
     local count = 0
     for _, joint in ipairs(joints) do
@@ -111,7 +130,7 @@ function SeatControllerClass:sv_updateJointsInfo()
 
             steeringAngles[count] = (jointType == "spring" and -angle or angle)
 
-            local leftSpeed, rightSpeed, leftLimit, rightLimit, locked = self.sv.seat:getSteeringJointSettings(joint)
+            local leftSpeed, rightSpeed, leftLimit, rightLimit, locked = seat:getSteeringJointSettings(joint)
             local isReversed = joint:isReversed()
             isReversed = (jointType == "spring") ~= isReversed
 
@@ -138,12 +157,11 @@ function SeatControllerClass:sv_updateJointsInfo()
 end
 
 function SeatControllerClass:sv_setCameraInfo(data)
-    self.sv.camera = {
-        position = data[1],
-        rotation = data[2],
-        direction = data[3],
-        fov = data[4]
-    }
+    local cameraData = self.sv.camera
+    cameraData.position = data[1]
+    cameraData.rotation = data[2]
+    cameraData.direction = data[3]
+    cameraData.fov = data[4]
 end
 
 -- CLIENT --
@@ -158,7 +176,7 @@ end
 function SeatControllerClass:client_onFixedUpdate()
     local player = localPlayer.getPlayer()
     local character = player.character
-    if not character then return end
+    if not character or not character:isSeated() then return end
 
     local singleParent = self.interactable:getSingleParent()
     if not singleParent or not singleParent:hasSeat() then return end
@@ -171,9 +189,10 @@ function SeatControllerClass:client_onFixedUpdate()
     local camDir = localPlayer.getDirection()
     local camFov = camera.getFov()
 
-    if not self.cl.lastCamPos or self.cl.lastCamPos ~= camPos or self.cl.lastCamRot ~= camRot then
-        self.cl.lastCamPos = camPos
-        self.cl.lastCamRot = camRot
+    local cl = self.cl
+    if not cl.lastCamPos or cl.lastCamPos ~= camPos or cl.lastCamRot ~= camRot then
+        cl.lastCamPos = camPos
+        cl.lastCamRot = camRot
 
         self.network:sendToServer("sv_setCameraInfo", { camPos, camRot, camDir, camFov })
     end

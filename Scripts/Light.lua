@@ -17,7 +17,7 @@ function LightClass:sv_createData()
     return {
         setColor = function (color)
             sm.scrapcomputers.errorHandler.assertArgument(color, nil, {"Color", "string", "number"})
-            self.shape.color = type(color) ~= "Color" and sm.color.new(color) or color
+            self.shape.color = sm.scrapcomputers.color.toColor(color)
         end,
         
         getColor = function () return self.shape.color end

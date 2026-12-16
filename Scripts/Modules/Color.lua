@@ -1,6 +1,74 @@
 ---Additional helper functions for sm.color
 sm.scrapcomputers.color = {}
 
+---Converts a Color, hex string, jsonGui color string ("r g b a") or number (0xRRGGBB or 0xRRGGBBAA) to a Color
+---@param color Color|string|number The color to convert
+---@return Color color The converted color
+function sm.scrapcomputers.color.toColor(color)
+    local colorType = type(color)
+
+    if colorType == "Color" then
+        return color
+    elseif colorType == "number" then
+        if color >= 0 and color <= 0xFFFFFFFF then
+            local r, g, b, a
+
+            if color <= 0xFFFFFF then
+                r = math.floor(color / 65536) % 256
+                g = math.floor(color / 256) % 256
+                b = color % 256
+                a = 255
+            else
+                r = math.floor(color / 16777216) % 256
+                g = math.floor(color / 65536) % 256
+                b = math.floor(color / 256) % 256
+                a = color % 256
+            end
+
+            return sm.color.new(r / 255, g / 255, b / 255, a / 255)
+        end
+    elseif colorType == "string" then
+        local r, g, b, a = color:match("^%s*(%S+)%s+(%S+)%s+(%S+)%s+(%S+)%s*$")
+
+        if r then
+            r, g, b, a = tonumber(r), tonumber(g), tonumber(b), tonumber(a)
+
+            if r and g and b and a then
+                return sm.color.new(r, g, b, a)
+            end
+        end
+
+        r, g, b = color:match("^%s*(%S+)%s+(%S+)%s+(%S+)%s*$")
+
+        if r then
+            r, g, b = tonumber(r), tonumber(g), tonumber(b)
+
+            if r and g and b then
+                return sm.color.new(r, g, b)
+            end
+        end
+
+        local hex = color:gsub("#", "")
+
+        if #hex == 6 then
+            hex = hex .. "ff"
+        end
+
+        if #hex == 8 then
+            r = tonumber(hex:sub(1, 2), 16)
+            g = tonumber(hex:sub(3, 4), 16)
+            b = tonumber(hex:sub(5, 6), 16)
+            a = tonumber(hex:sub(7, 8), 16)
+
+            if r and g and b and a then
+                return sm.color.new(r / 255, g / 255, b / 255, a / 255)
+            end
+        end
+    end
+
+    return sm.color.new(color)
+end
+
 ---Generates a random color by a range
 ---@param from integer The starting range
 ---@param to integer The ending range

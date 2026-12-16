@@ -9,8 +9,10 @@ MotorClass.colorHighlight = sm.color.new(0xffff00ff)
 
 -- TODO:    When SM 1.0.7 arives to public, merge the self.sv.springs into self.sv.bearings as they nolonger require
 --          special handling.
+-- NOTE:    SM 1.1.0.915 not fixed yet
 
 local math_abs = math.abs
+local math_max = math.max
 local math_rad = math.rad
 local math_deg = math.deg
 local math_huge = math.huge
@@ -23,6 +25,12 @@ local RAD_TO_RPM = 30 / math_pi
 local BEARING_POWER_COEFF = 30000 / math_pi
 local PISTON_POWER_COEFF = BEARING_POWER_COEFF * 6
 local EFFICIENCY = 1 / 0.85
+local TWO_PI = math_pi * 2
+local SPRING_ANGLE_GAIN = 5.0
+
+local function wrapAngle(angle)
+    return (angle + math_pi) % TWO_PI - math_pi
+end
 
 -- SERVER --
 
@@ -47,7 +55,7 @@ function MotorClass:sv_createData()
                 sm.scrapcomputers.errorHandler.assert(math_abs(angle) ~= math_huge, nil, "Cannot set a non-finite bearing angle!")
             end
 
-            self.sv.targetAngle = angle and math_rad(angle) or nil
+            self.sv.targetAngle = angle and wrapAngle(math_rad(angle)) or nil
             self.sv.updateBearings = true
         end,
 
@@ -96,8 +104,7 @@ function MotorClass:sv_createData()
         ---Gets the bearing's current angle. Note that only 1 bearing can be connected!
         ---@return number angle The current angle
         getCurrentAngle = function ()
-            local totalBearings = #self.sv.bearings + #self.sv.springs
-            sm.scrapcomputers.errorHandler.assert(totalBearings == 1, nil, "Only 1 bearing can be connected!")
+            sm.scrapcomputers.errorHandler.assert(self.sv.bearingCount == 1, nil, "Only 1 bearing can be connected!")
 
             local joint = self.sv.bearings[1] or self.sv.springs[1]
             return math_deg(joint:getAngle())
@@ -106,7 +113,7 @@ function MotorClass:sv_createData()
         ---Gets the pistons's current length. Note that only 1 piston can be connected!
         ---@return number length The current length
         getCurrentLength = function ()
-            sm.scrapcomputers.errorHandler.assert(#self.sv.pistons == 1, nil, "Only 1 piston can be connected!")
+            sm.scrapcomputers.errorHandler.assert(self.sv.pistonCount == 1, nil, "Only 1 piston can be connected!")
 
             return self.sv.pistons[1]:getLength()
         end
@@ -116,9 +123,11 @@ end
 function MotorClass:server_onCreate()
     self.sv = {
         bearings = {},
-        bearingsReversed = {},
         springs = {},
         pistons = {},
+
+        bearingsReversed = {},
+        jointBearingEnabled = {},
 
         bearingSpeed = 0,
         torque = 1000,
@@ -133,28 +142,47 @@ function MotorClass:server_onCreate()
         wasPowered = true,
         
         jointCount = 0,
+        bearingCount = 0,
+        pistonCount = 0,
+        lastPower = nil,
     }
 
     self:sv_cacheJoints()
 end
 
 function MotorClass:server_onFixedUpdate()
+    local sv = self.sv
     local joints = self.interactable:getJoints()
 
-    if #joints ~= self.sv.jointCount then
+    if #joints ~= sv.jointCount then
         self:sv_cacheJoints(joints)
     else
+        local bearingsReversed = sv.bearingsReversed
+        local jointBearingEnabled = sv.jointBearingEnabled
+        local needsRecache = false
+
         for _, joint in ipairs(joints) do
             local id = joint.id
-            local prevReversed = self.sv.bearingsReversed[id]
-        
+            local prevEnabled = jointBearingEnabled[id]
+
+            if prevEnabled == nil or joint:getBearingEnabled() ~= prevEnabled then
+                needsRecache = true
+                break
+            end
+
+            local prevReversed = bearingsReversed[id]
+
             if prevReversed ~= nil then
                 local isReversed = joint:isReversed()
                 if prevReversed ~= isReversed then
-                    self.sv.bearingsReversed[id] = isReversed
-                    self.sv.updateBearings = true
+                    bearingsReversed[id] = isReversed
+                    sv.updateBearings = true
                 end
             end
+        end
+
+        if needsRecache then
+            self:sv_cacheJoints(joints)
         end
     end
 
@@ -166,102 +194,125 @@ function MotorClass:server_onFixedUpdate()
         end
     end
 
-    if not hasPower and self.sv.wasPowered then
+    if not hasPower and sv.wasPowered then
         self:sv_onPowerLoss()
+    elseif hasPower and not sv.wasPowered then
+        sv.wasPowered = true
+        sv.updateBearings = true
+        sv.updatePistons = true
     end
 
-    if hasPower and not self.sv.wasPowered then
-        self.sv.wasPowered = true
-        self.sv.updateBearings = true
-        self.sv.updatePistons = true
-    end
+    if hasPower then
+        local bearingSpeed = sv.bearingSpeed
+        local torque = sv.torque
+        local targetAngle = sv.targetAngle
+        local updateBearings = sv.updateBearings
+        local springs = sv.springs
 
-    if self.sv.updateBearings then
-        if not self.sv.targetAngle then
-            for _, bearing in ipairs(self.sv.bearings) do
-                bearing:setMotorVelocity(self.sv.bearingSpeed, self.sv.torque)
+        if updateBearings then
+            if not targetAngle then
+                for _, bearing in ipairs(sv.bearings) do
+                    bearing:setMotorVelocity(bearingSpeed, torque)
+                end
+            else
+                for _, bearing in ipairs(sv.bearings) do
+                    bearing:setTargetAngle(targetAngle, bearingSpeed, torque)
+                end
             end
-        else
-            for _, bearing in ipairs(self.sv.bearings) do
-                bearing:setTargetAngle(self.sv.targetAngle, self.sv.bearingSpeed, self.sv.torque)
+
+            sv.updateBearings = false
+        end
+
+        if not targetAngle then
+            if updateBearings then
+                for _, spring in ipairs(springs) do
+                    spring:setMotorVelocity(bearingSpeed, torque)
+                end
+            end
+        elseif #springs > 0 then
+            local absSpeed = math_abs(bearingSpeed)
+            local bearingsReversed = sv.bearingsReversed
+
+            for _, spring in ipairs(springs) do
+                local currentAngle = spring:getAngle()
+
+                if not bearingsReversed[spring.id] then
+                    currentAngle = -currentAngle
+                end
+
+                local error = wrapAngle(targetAngle - currentAngle)
+                local calculatedSpeed = sm_util_clamp(error * SPRING_ANGLE_GAIN, -absSpeed, absSpeed)
+                spring:setMotorVelocity(calculatedSpeed, torque)
             end
         end
 
-        self.sv.updateBearings = false
-    end
-
-    if self.sv.updatePistons then
-        for _, piston in ipairs(self.sv.pistons) do
-            piston:setTargetLength(self.sv.length, self.sv.pistonSpeed, self.sv.force)
-        end
-
-        self.sv.updatePistons = false
-    end
-
-    for _, spring in ipairs(self.sv.springs) do
-        if not self.sv.targetAngle then
-            spring:setMotorVelocity(self.sv.bearingSpeed, self.sv.torque)
-        else
-            local currentAngle = spring:getAngle()
-
-            if not spring:isReversed() then
-                currentAngle = -currentAngle
+        if sv.updatePistons then
+            for _, piston in ipairs(sv.pistons) do
+                piston:setTargetLength(sv.length, sv.pistonSpeed, sv.force)
             end
 
-            local error = self.sv.targetAngle - currentAngle
-            error = (error + math_pi) % (2 * math_pi) - math_pi
-
-            local absSpeed = math_abs(self.sv.bearingSpeed)
-            local calculatedSpeed = sm_util_clamp(error * 5.0, -absSpeed, absSpeed)
-
-            spring:setMotorVelocity(calculatedSpeed, self.sv.torque)
+            sv.updatePistons = false
         end
     end
 
     local totalPower = 0
 
-    if self.sv.torque > 0 then
-        local absSpeed = math_abs(self.sv.bearingSpeed)
-        local powerSpeed = (absSpeed < DEG_TO_RAD) and DEG_TO_RAD or absSpeed
+    local torque = sv.torque
+    if torque > 0 then
+        local absSpeed = math_abs(sv.bearingSpeed)
+        local powerSpeed = math_max(absSpeed, DEG_TO_RAD)
         local bearingRpm = powerSpeed * RAD_TO_RPM
-        local bearingPower = (bearingRpm * self.sv.torque / BEARING_POWER_COEFF) * EFFICIENCY
+        local bearingPower = (bearingRpm * torque / BEARING_POWER_COEFF) * EFFICIENCY
 
-        totalPower = totalPower + (bearingPower * (#self.sv.bearings + #self.sv.springs))
+        totalPower = totalPower + (bearingPower * sv.bearingCount)
     end
 
-     if self.sv.force > 0 then
-        local pistonPowerSpeed = (self.sv.pistonSpeed < 1) and 1 or self.sv.pistonSpeed
-        local pistonPower = (pistonPowerSpeed * self.sv.force / PISTON_POWER_COEFF) * EFFICIENCY
+    local force = sv.force
+    if force > 0 then
+        local pistonPowerSpeed = math_max(sv.pistonSpeed, 1)
+        local pistonPower = (pistonPowerSpeed * force / PISTON_POWER_COEFF) * EFFICIENCY
 
-        totalPower = totalPower + (pistonPower * #self.sv.pistons)
+        totalPower = totalPower + (pistonPower * sv.pistonCount)
     end
 
-    sm.scrapcomputers.powerManager.updatePowerInstance(self.shape.id, totalPower)
+    if totalPower ~= sv.lastPower then
+        sv.lastPower = totalPower
+        sm.scrapcomputers.powerManager.updatePowerInstance(self.shape.id, totalPower)
+    end
 end
 
 function MotorClass:sv_cacheJoints(joints)
     joints = joints or self.interactable:getJoints()
 
-    self.sv.bearings, self.sv.springs, self.sv.pistons = {}, {}, {}
-    self.sv.bearingsReversed = {}
+    local sv = self.sv
+    sv.bearings, sv.springs, sv.pistons = {}, {}, {}
+    sv.bearingsReversed = {}
+    sv.jointBearingEnabled = {}
+    sv.bearingCount = 0
+    sv.pistonCount = 0
 
     for _, joint in ipairs(joints) do
-        if joint:getBearingEnabled() then
-            self.sv.bearingsReversed[joint.id] = joint:isReversed()
+        local bearingEnabled = joint:getBearingEnabled()
+        sv.jointBearingEnabled[joint.id] = bearingEnabled
+
+        if bearingEnabled then
+            sv.bearingsReversed[joint.id] = joint:isReversed()
+            sv.bearingCount = sv.bearingCount + 1
 
             if joint.type == "bearing" then
-                table.insert(self.sv.bearings, joint)
+                table.insert(sv.bearings, joint)
             else
-                table.insert(self.sv.springs, joint)
+                table.insert(sv.springs, joint)
             end
         else
-            table.insert(self.sv.pistons, joint)
+            table.insert(sv.pistons, joint)
+            sv.pistonCount = sv.pistonCount + 1
         end
     end
 
-    self.sv.jointCount = #joints
-    self.sv.updateBearings = true
-    self.sv.updatePistons = true
+    sv.jointCount = #joints
+    sv.updateBearings = true
+    sv.updatePistons = true
 end
 
 function MotorClass:sv_onPowerLoss()

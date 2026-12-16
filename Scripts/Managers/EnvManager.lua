@@ -122,7 +122,8 @@ function sm.scrapcomputers.environmentManager.createEnv(self, luaVM)
             maxn = table.maxn,
             remove = table.remove,
             sort = table.sort,
-            concat = table.concat
+            concat = table.concat,
+            move = table.move
         },
         math = {
             abs = math.abs,
@@ -175,7 +176,8 @@ function sm.scrapcomputers.environmentManager.createEnv(self, luaVM)
         os = {
             clock = os.clock,
             difftime = os.difftime,
-            time = os.time
+            time = os.time,
+            date = os.date
         },
         assert = assert,
         error = error,
@@ -414,14 +416,31 @@ function sm.scrapcomputers.environmentManager.createEnv(self, luaVM)
         },
 
         sm = {
-            version = sm.version,            
+            version = sm.version,
             types = sm.scrapcomputers.table.clone(sm.scrapcomputers.types),
+            exists = sm.exists,
+
             vec3 = sm.scrapcomputers.table.clone(sm.vec3),
+            quat = sm.scrapcomputers.table.clone(sm.quat),
+            color = sm.scrapcomputers.table.clone(sm.color),
+            noise = sm.scrapcomputers.table.clone(sm.noise),
+            uuid = sm.scrapcomputers.table.clone(sm.uuid),
+            physics = {
+                filter = sm.scrapcomputers.table.clone(sm.physics.filter),
+                types = sm.scrapcomputers.table.clone(sm.physics.types),
+                getGravity = sm.physics.getGravity
+            },
+            projectile = {
+                getProjectileMass = sm.projectile.getProjectileMass,
+                getProjectileRadius = sm.projectile.getProjectileRadius,
+                solveBallisticArc = sm.projectile.solveBallisticArc
+            },
             util = {
                 easingFunctionIds = sm.scrapcomputers.table.clone(sm.util.easingFunctionIds),
                 axesToQuat = sm.util.axesToQuat,
                 bezier2 = sm.util.bezier2,
                 bezier3 = sm.util.bezier3,
+                boundingCircle = sm.util.boundingCircle,
                 clamp = sm.util.clamp,
                 clampUtf8String = sm.util.clampUtf8String,
                 easing = sm.util.easing,
@@ -431,11 +450,8 @@ function sm.scrapcomputers.environmentManager.createEnv(self, luaVM)
                 positiveModulo = sm.scrapcomputers.util.positiveModulo,
                 smootherstep = sm.util.smootherstep,
                 smoothstep = sm.util.smoothstep,
+                utf8StringLength = sm.util.utf8StringLength
             },
-            quat = sm.scrapcomputers.table.clone(sm.quat),
-            noise = sm.scrapcomputers.table.clone(sm.noise),
-            color = sm.scrapcomputers.table.clone(sm.color),
-            uuid = sm.scrapcomputers.table.clone(sm.uuid),
             item = {
                 getBuoyancyRating = sm.item.getBuoyancyRating,
                 getCharacterShape = sm.item.getCharacterShape,
@@ -444,9 +460,11 @@ function sm.scrapcomputers.environmentManager.createEnv(self, luaVM)
                 getEdible = sm.item.getEdible,
                 getFeatureData = sm.item.getFeatureData,
                 getFrictionRating = sm.item.getFrictionRating,
+                getInteractablesUuidsOfType = sm.item.getInteractablesUuidsOfType,
                 getMaterial = sm.item.getMaterial,
                 getMaterialId = sm.item.getMaterialId,
                 getPlantable = sm.item.getPlantable,
+                getPlantableUuids = sm.item.getPlantableUuids,
                 getQualityLevel = sm.item.getQualityLevel,
                 getShapeDefaultColor = sm.item.getShapeDefaultColor,
                 getShapeOffset = sm.item.getShapeOffset,
@@ -459,17 +477,48 @@ function sm.scrapcomputers.environmentManager.createEnv(self, luaVM)
                 isJoint = sm.item.isJoint,
                 isPart = sm.item.isPart,
                 isTool = sm.item.isTool,
-                isMultiShape = sm.item.isMultiShape,
+                isMultiShape = sm.item.isMultiShape
+            },
+            shape = {
+                destructionType = sm.scrapcomputers.table.clone(sm.shape.destructionType),
+                material = sm.scrapcomputers.table.clone(sm.shape.material),
+                shapeTypes = {},
+
+                uuidExists = sm.shape.uuidExists,
+                getIsHarvest = sm.shape.getIsHarvest,
+                getIsStackable = sm.shape.getIsStackable,
+                getShapeDescription = sm.shape.getShapeDescription,
+                -- getShapeIcon = sm.shape.getShapeIcon,
+                getShapeTitle = sm.shape.getShapeTitle,
+                getShapeTypeColor = sm.shape.getShapeTypeColor,
+                getShapeUpperCaseTitle = sm.shape.getShapeUpperCaseTitle
+            },
+            construction = {
+                constants = sm.scrapcomputers.table.clone(sm.construction.constants),
             },
             game = {
+                getActiveModUuids = sm.game.getActiveModUuids,
+                getCurrentTick = sm.game.getCurrentTick,
                 getDifficulty = sm.game.getDifficulty,
                 getEnableAggro = sm.game.getEnableAggro,
                 getEnableAmmoConsumption = sm.game.getEnableAmmoConsumption,
                 getEnableFuelConsumption = sm.game.getEnableFuelConsumption,
+                getEnableRestrictions = sm.game.getEnableRestrictions,
+                getEnableUpgrade = sm.game.getEnableUpgrade,
+                getLastSessionTick = sm.game.getLastSessionTick,
                 getLimitedInventory = sm.game.getLimitedInventory,
                 getRecipesEnabled = sm.game.getRecipesEnabled,
                 getTick = sm.game.getServerTick,
-                getTimeOfDay = sm.game.getTimeOfDay,
+                getTimeOfDay = sm.game.getTimeOfDay
+            },
+            gui = {
+                getItemIconFromUuid = sm.gui.getItemIconFromUuid
+            },
+            tool = {
+                interactState = sm.scrapcomputers.table.clone(sm.tool.interactState),
+                findPaintToolPaletteColumnIndex = sm.tool.findPaintToolPaletteColumnIndex,
+                getLiftMaxLevel = sm.tool.getLiftMaxLevel,
+                uuidExists = sm.tool.uuidExists
             },
             json = {
                 open = sm.json.open,
@@ -477,17 +526,11 @@ function sm.scrapcomputers.environmentManager.createEnv(self, luaVM)
                 writeJsonString = function(root, prettified)
                     sm.scrapcomputers.errorHandler.assertArgument(root, 1, {"table", "string", "number", "boolean", "nil"})
                     sm.scrapcomputers.errorHandler.assertArgument(prettified, 2, {"boolean", "nil"})
-                    
+
                     assert(sm.scrapcomputers.json.isSafe(root), "Cannot write unsafe json data!")
 
                     return sm.json.writeJsonString(root, prettified)
                 end
-            },
-            projectile = {
-                solveBallisticArc = sm.projectile.solveBallisticArc
-            },
-            physics = {
-                filter = sm.scrapcomputers.table.clone(sm.physics.filter)
             }
         },
     }
